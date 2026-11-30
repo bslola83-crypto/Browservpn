@@ -22,10 +22,16 @@ jobs:
           S=$(find . -name settings.gradle.kts | head -n1)
           echo "found: $S"
           echo "PROJ=$(dirname "$S")" >> "$GITHUB_ENV"
-      - name: Patch versions
+      -       - name: Patch versions
         run: |
           sed -i 's/compileSdk = 34/compileSdk = 36/' "$PROJ/app/build.gradle.kts"
-          sed -i 's/version "8.5.2"/version "8.9.1"/' "$PROJ/build.gradle.kts"
+          sed -i 's/version "8.5.2"/version "8.9.1"/; s/version "1.9.24"/version "2.0.21"/' "$PROJ/build.gradle.kts"
+      - name: Pick GeckoView 14x
+        run: |
+          M=$(curl -fsSL https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml)
+          V=$(echo "$M" | grep -oE '<version>14[0-9]\.[^<]*' | sed 's/<version>//' | tail -n1)
+          echo "GV=$V" >> "$GITHUB_ENV"
+          echo "GeckoView $V"
       - name: Latest GeckoView release
         run: |
           M=$(curl -fsSL https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml)
