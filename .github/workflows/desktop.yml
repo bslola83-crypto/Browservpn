@@ -1,0 +1,53 @@
+name: build-windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CORE_CONFIG: ${{ secrets.CORE_CONFIG }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Firefox ESR
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=win64&lang=ru" -OutFile ff.exe
+          7z x ff.exe -o_ff -y | Out-Null
+          New-Item -ItemType Directory -Force stage | Out-Null
+          Move-Item _ff\core stage\firefox
+          Get-ChildItem stage\firefox\firefox.exe
+      - name: Download sing-box core
+        shell: pwsh
+        run: |
+          gh release download -R SagerNet/sing-box -p "*windows-amd64.zip" -D dl
+          Expand-Archive dl\*.zip -DestinationPath dl\x
+          New-Item -ItemType Directory -Force stage\core | Out-Null
+          Copy-Item (Get-ChildItem dl\x -Recurse -Filter sing-box.exe | Select-Object -First 1).FullName stage\core\bvcore.exe
+      - name: Core config
+        shell: pwsh
+        run: |
+          if ($env:CORE_CONFIG) { Set-Content -Path stage\core\config.json -Value $env:CORE_CONFIG -Encoding UTF8 }
+          else { Copy-Item desktop\core\config.example.json stage\core\config.json; Write-Warning "CORE_CONFIG secret is empty: example config used" }
+      - name: Apply browser config
+        shell: pwsh
+        run: |
+          Copy-Item desktop\firefox-config\mozilla.cfg stage\firefox\mozilla.cfg
+          New-Item -ItemType Directory -Force stage\firefox\defaults\pref, stage\firefox\distribution | Out-Null
+          Copy-Item desktop\firefox-config\defaults\pref\autoconfig.js stage\firefox\defaults\pref\
+          Copy-Item desktop\firefox-config\distribution\policies.json stage\firefox\distribution\
+          Copy-Item desktop\launcher.vbs stage\launcher.vbs
+          Copy-Item desktop\assets\icon.ico stage\icon.ico
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" desktop\installer.iss
+          Get-ChildItem out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BrowserVpn-Setup
+          path: out/BrowserVpn-Setup.exe
