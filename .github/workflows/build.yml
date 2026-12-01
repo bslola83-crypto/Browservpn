@@ -1,73 +1,34 @@
-name: build-apk
+name: build-android
 on:
   workflow_dispatch:
-    inputs:
-      geckoview:
-        description: "Версия GeckoView (пусто = последний release)"
-        required: false
   push:
     branches: [main]
-permissions:
-  contents: read
+    paths: ["android/**", ".github/workflows/build.yml"]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Найти проект (папка или zip в репозитории)
-        run: |
-          set -euo pipefail
-          P=$(find . -name settings.gradle.kts -not -path "./.git/*" -not -path "*/build/*" | head -n 1 || true)
-          if [ -z "$P" ]; then
-            Z=$(ls -1 vpnbrowser*.zip 2>/dev/null | sort -V | tail -n 1 || true)
-            if [ -z "$Z" ]; then
-              echo "::error::В репозитории нет ни settings.gradle.kts, ни файла vpnbrowser*.zip"
-              exit 1
-            fi
-            echo "Распаковываю $Z"
-            mkdir -p _src
-            unzip -q "$Z" -d _src
-            P=$(find _src -name settings.gradle.kts | head -n 1 || true)
-          fi
-          if [ -z "$P" ]; then
-            echo "::error::settings.gradle.kts не найден даже внутри архива"
-            exit 1
-          fi
-          echo "PROJECT_DIR=$(dirname "$P")" >> "$GITHUB_ENV"
-          echo "Проект: $(dirname "$P")"
-
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: 8.7 }
-
-      - name: Версия GeckoView
-        env:
-          IN_GV: ${{ inputs.geckoview }}
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK 36
         run: |
-          V="$IN_GV"
-          if [ -z "$V" ]; then
-            M=$(curl -fsSL https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml)
-            V=$(echo "$M" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
-            [ -z "$V" ] && V=$(echo "$M" | sed -n 's:.*<latest>\(.*\)</latest>.*:\1:p')
-          fi
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - name: Pick GeckoView 14x
+        run: |
+          M=$(curl -fsSL https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-arm64-v8a/maven-metadata.xml)
+          V=$(echo "$M" | grep -oE '<version>14[0-9]\.[^<]*' | sed 's/<version>//' | tail -n1)
           echo "GV=$V" >> "$GITHUB_ENV"
           echo "GeckoView $V"
-
-      - name: Сборка
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug -PgeckoviewVersion=$GV --stacktrace
-
-      - name: Собрать APK
-        run: |
-          mkdir -p out
-          cp "$PROJECT_DIR"/app/build/outputs/apk/debug/*.apk out/
-          ls -la out
-
+      - name: Build
+        run: cd android && gradle assembleDebug -PgeckoviewVersion=$GV
       - uses: actions/upload-artifact@v4
         with:
-          name: vpnbrowser-debug-apk
-          path: out/*.apk
-          if-no-files-found: error
+          name: BrowserVpn-android-apk
+          path: android/app/build/outputs/apk/debug/*.apk
