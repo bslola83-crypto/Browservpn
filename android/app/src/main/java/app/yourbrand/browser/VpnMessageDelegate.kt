@@ -22,7 +22,7 @@ class VpnMessageDelegate(private val core: VpnCore) : WebExtension.MessageDelega
                 when (cmd) {
                     "start" -> {
                         val port = core.start()
-                        result.complete(JSONObject().put("ok", true).put("host", "127.0.0.1").put("port", port))
+                        result.complete(JSONObject().put("ok", true).put("host", "127.0.0.1").put("port", port).put("direct", core.devDirect))
                     }
                     "stop" -> {
                         core.stop()

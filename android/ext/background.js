@@ -2,7 +2,7 @@
 // Пока ядро не подтвердило запуск, весь трафик уходит в «чёрную дыру».
 const BLACKHOLE = { type: "socks", host: "127.0.0.1", port: 1, proxyDNS: true, failoverTimeout: 1 };
 
-let proxyInfo = null; // {host, port} от ядра
+let proxyInfo = null; // {host, port} от ядра, либо {direct: true} (DEV, без прокси)
 
 const nativeReady = browser.runtime.getPlatformInfo().then(({ os }) =>
   os === "android" ? "browser" : "com.yourbrand.vpncore"
@@ -14,9 +14,9 @@ async function send(msg) {
 }
 
 browser.proxy.onRequest.addListener(
-  () => proxyInfo
-    ? { type: "socks", host: proxyInfo.host, port: proxyInfo.port, proxyDNS: true }
-    : BLACKHOLE,
+  () => !proxyInfo ? BLACKHOLE
+    : proxyInfo.direct ? { type: "direct" }
+    : { type: "socks", host: proxyInfo.host, port: proxyInfo.port, proxyDNS: true },
   { urls: ["<all_urls>"] }
 );
 
@@ -25,7 +25,7 @@ browser.proxy.onError.addListener(() => { /* ошибка прокси = зап�
 async function startVpn() {
   try {
     const r = await send({ cmd: "start" });
-    proxyInfo = r && r.ok ? { host: r.host, port: r.port } : null;
+    proxyInfo = r && r.ok ? (r.direct ? { direct: true } : { host: r.host, port: r.port }) : null;
   } catch (e) {
     proxyInfo = null;
   }

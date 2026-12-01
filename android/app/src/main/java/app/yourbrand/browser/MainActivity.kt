@@ -2,6 +2,7 @@ package app.yourbrand.browser
 
 import android.os.Bundle
 import android.util.Log
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -33,7 +34,15 @@ class MainActivity : AppCompatActivity() {
         pp = PrivateSessions(rt)
 
         geckoView = GeckoView(this)
-        url = EditText(this).apply { hint = "https://"; setSingleLine() }
+        url = EditText(this).apply {
+            hint = "https://"; setSingleLine()
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_GO) {
+                    current?.loadUri(normalize(text.toString())); true
+                } else false
+            }
+        }
         val bNormal = Button(this).apply { text = "Обычная" }
         val bPP = Button(this).apply { text = "PP" }
         val bWipe = Button(this).apply { text = "Wipe PP" }
